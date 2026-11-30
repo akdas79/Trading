@@ -1,0 +1,173 @@
+// This Pine Script® code is subject to the terms of the Mozilla Public License 2.0
+// Luk Setups Screener — an approximation of Martin Luk's publicly described setups.
+// Built from public write-ups of his process, not from Luk himself. Use on the DAILY timeframe.
+//
+// Use in TradingView's Pine Screener (Premium plan or above):
+//   1. Save this script and add it to Favourites (star icon).
+//   2. Products > Screeners > Pine, pick a watchlist, choose "LukScan", timeframe 1D.
+//   3. Filter a column, e.g. "WB Short" = 1, then Scan.
+//
+// Columns (1 = setup present today, 0 = not):
+//   WB Short    — Weak bounce: former leader broke below the 21 EMA on volume, then a 2-4 day
+//                 light-volume bounce into the falling 9/21 EMA or the breakdown AVWAP.
+//   Para Short  — Parabolic: big gain in a few days, several up days in a row, stretched far
+//                 above the 10 EMA (in ADR multiples). Look for a gap up / climax day.
+//   Breakout    — Leader in a tight, low-volume range above rising 9/21 EMAs, near its highs.
+//   Pullback    — Leader pulling back into the rising 9 or 21 EMA.
+//   Gap EP      — Gap-up on heavy volume (episodic pivot style).
+//   Setup       — 1 WB Short, 2 Para Short, 3 Breakout, 4 Pullback, 5 Gap EP (first match), 0 none.
+//   Plus info columns: ADR %, distance to resistance, extension, 1M/3M runs, QQQ regime.
+//
+// Entries are NOT decided by this screener. It finds candidates; the trigger is intraday:
+//   shorts — break of the prior 1h bar's low, or a failed VWAP / HOD-AVWAP retest on the 5m chart,
+//   stop above the high of day. See the companion "Luk Levels & Triggers" chart indicator.
+
+//@version=6
+indicator("Luk Setups Screener", shorttitle = "LukScan", overlay = false)
+
+// ───────────── Inputs ─────────────
+gU = "Universe"
+minPrice    = input.float(5.0,  "Min price",                    group = gU)
+minDolVolM  = input.float(20.0, "Min avg $ volume (millions)",  group = gU)
+minADR      = input.float(3.5,  "Min ADR %",                    group = gU)
+adrLen      = input.int(20,     "ADR length",                   group = gU)
+
+gL = "Leader definition"
+run21Min    = input.float(25.0,  "1-month gain % (any of)",     group = gL)
+run63Min    = input.float(50.0,  "3-month gain % (any of)",     group = gL)
+run126Min   = input.float(100.0, "6-month gain % (any of)",     group = gL)
+
+gW = "Weak Bounce Short"
+bdVolMult   = input.float(1.5,  "Breakdown volume x 50d avg",   group = gW)
+bdMaxAge    = input.int(25,     "Max bars since breakdown",     group = gW)
+bounceMin   = input.int(2,      "Bounce days min",              group = gW)
+bounceMax   = input.int(4,      "Bounce days max",              group = gW)
+lightVol    = input.float(0.9,  "Bounce volume <= x 50d avg",   group = gW)
+resTolPct   = input.float(1.5,  "Touch tolerance % to resistance", group = gW)
+offHighPct  = input.float(15.0, "Min % below 6-month high",     group = gW)
+
+gP = "Parabolic Short"
+pLen        = input.int(10,     "Lookback days for the run",    group = gP)
+pGainMin    = input.float(50.0, "Min gain % over lookback",     group = gP)
+pUpDays     = input.int(3,      "Min consecutive up days",      group = gP)
+pExtADR     = input.float(3.0,  "Min extension above 10 EMA (ADR x)", group = gP)
+
+gB = "Breakout / Pullback (longs)"
+tightLen    = input.int(5,      "Tight range lookback",         group = gB)
+tightADR    = input.float(1.5,  "Max range (ADR x)",            group = gB)
+nearHighPct = input.float(8.0,  "Max % below 3-month high",     group = gB)
+pbTolPct    = input.float(1.5,  "Pullback touch tolerance %",   group = gB)
+
+gG = "Gap EP"
+gapMinPct   = input.float(8.0,  "Min gap %",                    group = gG)
+gapVolMult  = input.float(2.5,  "Min volume x 50d avg",         group = gG)
+
+// ───────────── Common calculations ─────────────
+ema9    = ta.ema(close, 9)
+ema10   = ta.ema(close, 10)
+ema21   = ta.ema(close, 21)
+ema50   = ta.ema(close, 50)
+avgVol  = ta.sma(volume, 50)
+adrPct  = 100 * (ta.sma(high / low, adrLen) - 1)
+dolVolM = ta.sma(close * volume, 20) / 1e6
+
+universe = close >= minPrice and dolVolM >= minDolVolM and adrPct >= minADR
+
+pctChg(len) => 100 * (close / ta.lowest(low, len) - 1)
+run21  = pctChg(21)
+run63  = pctChg(63)
+run126 = pctChg(126)
+leader = run21 >= run21Min or run63 >= run63Min or run126 >= run126Min
+
+// Was a leader recently (for shorts: a FORMER leader that has since broken down)
+formerLeader = ta.highest(high, 126) >= ta.lowest(low, 252) * (1 + run126Min / 100)
+
+// ───────────── 1. Weak Bounce Short ─────────────
+bdEvent = ta.crossunder(close, ema21) and volume >= bdVolMult * avgVol[1]
+
+var int   bdBar = na
+var float pv    = na
+var float vv    = na
+if bdEvent
+    bdBar := bar_index
+    pv    := 0.0
+    vv    := 0.0
+if not na(bdBar)
+    pv += hlc3 * volume
+    vv += volume
+bdAVWAP     = vv > 0 ? pv / vv : na
+barsSinceBD = na(bdBar) ? 1000 : bar_index - bdBar
+
+daysFromLow = -ta.lowestbars(low, 10)                  // bars since the 10-day low
+bounced     = daysFromLow >= bounceMin and daysFromLow <= bounceMax and close > ta.lowest(low, 10)
+bounceVolOK = ta.sma(volume, 3) <= lightVol * avgVol
+declining   = ema21 < ema21[5] and ema9 < ema9[3]
+offHigh     = close <= ta.highest(high, 126) * (1 - offHighPct / 100)
+
+touches(lvl) => not na(lvl) and high >= lvl * (1 - resTolPct / 100) and close <= lvl * (1 + resTolPct / 100)
+atResistance = touches(ema9) or touches(ema21) or touches(bdAVWAP)
+
+// Nearest resistance above/around price, as % distance from the close
+nearestRes = math.min(nz(math.abs(ema9 / close - 1), 9.9), nz(math.abs(ema21 / close - 1), 9.9), nz(math.abs(bdAVWAP / close - 1), 9.9)) * 100
+
+wbShort = universe and formerLeader and offHigh and barsSinceBD >= 3 and barsSinceBD <= bdMaxAge
+          and bounced and bounceVolOK and declining and atResistance and close < ema50
+
+// ───────────── 2. Parabolic Short ─────────────
+var int upStreak = 0
+upStreak := close > close[1] ? upStreak + 1 : 0
+extADR   = adrPct > 0 ? 100 * (close / ema10 - 1) / adrPct : 0.0
+paraRun  = pctChg(pLen)
+gapUp    = open > high[1]
+
+paraShort = universe and paraRun >= pGainMin and upStreak >= pUpDays and extADR >= pExtADR
+
+// ───────────── 3. Breakout (tight range in a leader) ─────────────
+rangePct  = 100 * (ta.highest(high, tightLen) / ta.lowest(low, tightLen) - 1)
+tight     = rangePct <= tightADR * adrPct
+quietVol  = ta.sma(volume, tightLen) < avgVol
+uptrend   = close > ema9 and ema9 > ema21 and ema21 > ema21[5]
+nearHigh  = close >= ta.highest(high, 63) * (1 - nearHighPct / 100)
+
+breakout = universe and leader and tight and quietVol and uptrend and nearHigh
+
+// ───────────── 4. Pullback to rising 9/21 EMA ─────────────
+risingEMAs = ema9 > ema21 and ema21 > ema21[5]
+touch9     = low <= ema9  * (1 + pbTolPct / 100) and close >= ema9  * (1 - pbTolPct / 100)
+touch21    = low <= ema21 * (1 + pbTolPct / 100) and close >= ema21 * (1 - pbTolPct / 100)
+
+pullback = universe and leader and risingEMAs and (touch9 or touch21) and not breakout
+
+// ───────────── 5. Gap EP ─────────────
+gapPct = 100 * (open / close[1] - 1)
+gapEP  = universe and gapPct >= gapMinPct and volume >= gapVolMult * avgVol[1] and close > open
+
+// ───────────── Market regime (info only) ─────────────
+// Luk flips long/short from his own results and how his ~100-stock watchlist looks.
+// That can't be screened per symbol, so this is a simple proxy: QQQ above/below its 21 EMA.
+qqqRegime = request.security("NASDAQ:QQQ", "D", close > ta.ema(close, 21) ? 1 : -1)
+
+// ───────────── Output columns ─────────────
+setupCode = wbShort ? 1 : paraShort ? 2 : breakout ? 3 : pullback ? 4 : gapEP ? 5 : 0
+
+plot(setupCode,                    "Setup",          color = color.gray)
+plot(wbShort   ? 1 : 0,            "WB Short",       color = color.red)
+plot(paraShort ? 1 : 0,            "Para Short",     color = color.orange)
+plot(breakout  ? 1 : 0,            "Breakout",       color = color.green)
+plot(pullback  ? 1 : 0,            "Pullback",       color = color.teal)
+plot(gapEP     ? 1 : 0,            "Gap EP",         color = color.blue)
+plot(adrPct,                       "ADR %")
+plot(nearestRes,                   "Dist to Res %")
+plot(extADR,                       "Ext 10EMA (ADR x)")
+plot(run21,                        "Run 1M %")
+plot(run63,                        "Run 3M %")
+plot(barsSinceBD >= 1000 ? na : barsSinceBD, "Bars since BD")
+plot(gapUp ? 1 : 0,                "Gap Up Today")
+plot(qqqRegime,                    "QQQ Regime")
+
+// Alerts (usable as Pine Screener filters, or as watchlist alerts)
+alertcondition(wbShort,   "Weak Bounce Short", "{{ticker}}: Weak bounce into falling EMA/AVWAP — watch 1h/5m for the trigger")
+alertcondition(paraShort, "Parabolic Short",   "{{ticker}}: Parabolic extension — watch for opening-range low / failed VWAP")
+alertcondition(breakout,  "Breakout Setup",    "{{ticker}}: Tight range in a leader near highs")
+alertcondition(pullback,  "Pullback Setup",    "{{ticker}}: Leader pulling back to rising 9/21 EMA")
+alertcondition(gapEP,     "Gap EP",            "{{ticker}}: Gap-up on heavy volume")

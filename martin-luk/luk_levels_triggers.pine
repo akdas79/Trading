@@ -1,0 +1,89 @@
+// This Pine Script® code is subject to the terms of the Mozilla Public License 2.0
+// Luk Levels & Triggers — chart companion to "Luk Setups Screener".
+// Approximates Martin Luk's publicly described short entries. Not affiliated with him.
+//
+// What it draws:
+//   • Daily 9 / 21 / 50 EMAs (shown on any timeframe)
+//   • Breakdown AVWAP: anchored automatically to the last daily close below the 21 EMA on volume
+//   • Intraday: session VWAP, high-of-day AVWAP (re-anchors at each new high), high of day = stop idea
+//   • Short triggers, only when price has tagged a falling daily level today:
+//       "BD"   — bar closes below the prior bar's low (use on the 1h chart)
+//       "VWAP" — failed retest of VWAP or HOD-AVWAP from below (use on the 5m chart)
+//
+// Suggested workflow: screener → daily chart for the level → 1h / 5m for the trigger →
+// stop above the high of day, size so that stop distance = 0.5% of account.
+
+//@version=6
+indicator("Luk Levels & Triggers", shorttitle = "LukLevels", overlay = true, max_labels_count = 200)
+
+bdVolMult = input.float(1.5, "Breakdown volume x 50d avg")
+resTolPct = input.float(1.5, "Touch tolerance % to daily level")
+showEMAs  = input.bool(true, "Show daily EMAs")
+showBD    = input.bool(true, "Show breakdown AVWAP")
+showIntra = input.bool(true, "Show VWAP / HOD-AVWAP / HOD")
+
+// ───────────── Daily levels ─────────────
+f_daily() =>
+    e9  = ta.ema(close, 9)
+    e21 = ta.ema(close, 21)
+    e50 = ta.ema(close, 50)
+    av  = ta.sma(volume, 50)
+    bd  = ta.crossunder(close, e21) and volume >= bdVolMult * av[1]
+    var float pv = na
+    var float vv = na
+    if bd
+        pv := 0.0
+        vv := 0.0
+    if not na(pv)
+        pv += hlc3 * volume
+        vv += volume
+    avw = vv > 0 ? pv / vv : na
+    dec = e21 < e21[5] and e9 < e9[3]
+    [e9, e21, e50, avw, dec, bd]
+
+[d9, d21, d50, dBD, dDeclining, dBDEvent] = request.security(syminfo.tickerid, "D", f_daily())
+
+plot(showEMAs ? d9  : na, "Daily 9 EMA",  color = color.new(color.orange, 0), linewidth = 1)
+plot(showEMAs ? d21 : na, "Daily 21 EMA", color = color.new(color.red, 0),    linewidth = 2)
+plot(showEMAs ? d50 : na, "Daily 50 EMA", color = color.new(color.purple, 0), linewidth = 2)
+plot(showBD   ? dBD : na, "Breakdown AVWAP", color = color.new(color.fuchsia, 0), style = plot.style_circles, linewidth = 1)
+plotshape(timeframe.isdaily and dBDEvent, "Breakdown day", shape.triangledown, location.abovebar, color.red, size = size.tiny, text = "BD")
+
+// ───────────── Intraday levels ─────────────
+isIntra = timeframe.isintraday
+sessVWAP = ta.vwap(hlc3)
+
+newDay = timeframe.change("D")
+var float dayHigh = na
+var float hpv = na
+var float hvv = na
+if newDay or na(dayHigh) or high > dayHigh
+    dayHigh := high
+    hpv := 0.0
+    hvv := 0.0
+hpv += hlc3 * volume
+hvv += volume
+hodAVWAP = hvv > 0 ? hpv / hvv : na
+
+plot(isIntra and showIntra ? sessVWAP : na, "VWAP",       color = color.new(color.blue, 0), linewidth = 2)
+plot(isIntra and showIntra ? hodAVWAP : na, "HOD AVWAP",  color = color.new(color.aqua, 0))
+plot(isIntra and showIntra ? dayHigh  : na, "High of day (stop idea)", color = color.new(color.gray, 0), style = plot.style_stepline)
+
+// ───────────── Short context: tagged a falling daily level today ─────────────
+tagged(lvl) => not na(lvl) and dayHigh >= lvl * (1 - resTolPct / 100) and close <= lvl * (1 + resTolPct / 100)
+shortCtx = dDeclining and (tagged(d9) or tagged(d21) or tagged(dBD))
+
+// Trigger A — first close below the prior bar's low (intended for the 1h chart)
+trigBD = isIntra and shortCtx and close < low[1] and not (close[1] < low[2])
+
+// Trigger B — failed retest of VWAP or HOD-AVWAP from below (intended for the 5m chart)
+failVWAP = close[1] < sessVWAP[1] and high >= sessVWAP and close < sessVWAP and close < open
+failHOD  = high < dayHigh and close[1] < hodAVWAP[1] and high >= hodAVWAP and close < hodAVWAP and close < open
+trigVWAP = isIntra and shortCtx and (failVWAP or failHOD)
+
+plotshape(trigBD,   "1h breakdown trigger", shape.labeldown, location.abovebar, color.new(color.red, 0),    textcolor = color.white, size = size.tiny, text = "BD")
+plotshape(trigVWAP, "Failed VWAP trigger",  shape.labeldown, location.abovebar, color.new(color.maroon, 0), textcolor = color.white, size = size.tiny, text = "VWAP")
+bgcolor(isIntra and shortCtx ? color.new(color.red, 93) : na, title = "At falling daily level")
+
+alertcondition(trigBD,   "Luk short: prior-bar low break", "{{ticker}} broke the prior bar low at a falling daily level. Stop idea: above high of day.")
+alertcondition(trigVWAP, "Luk short: failed VWAP retest",  "{{ticker}} failed a VWAP / HOD-AVWAP retest at a falling daily level. Stop idea: above high of day.")
