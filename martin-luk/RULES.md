@@ -31,6 +31,17 @@ Sources: two transcripts pasted in chat (James Muninn's "How Martin Luk Scans Fo
 - Shorts: fade weak bounces into declining 9/21/50 EMA; ideal is the first pullback after the first 50 EMA breakdown. Check the weekly is below its 9 EMA first.
 - AVWAP anchored on swing highs/lows of the base, nudged 1–3 days to where price reacted most.
 
+## Third source: Muninn overview video (461 trades from 112 streams)
+- Win rate about 20%; average winner roughly 10% against a 1% loss. Two-thirds of trades end as full 1R stops; nearly half stop out on day one.
+- Mix: two-thirds of longs are pullbacks, about 10% episodic pivots, 2% base breakouts; just over half of net R came from shorts.
+- Handshake pullback: leading stock makes a leg up on heavy volume, pulls back 3–5 days into the rising 9 or 21 EMA and AVWAP on drying volume, then undercuts the prior low and reclaims the EMA.
+- AVWAP anchors: catalyst/gap day, recent swing high, pullback pivot low.
+- EP: gap out of the upper half of a constructive base; wait 15–30 min for the opening shakeout, then buy the AVWAP reclaim.
+- Shorts flip the pullback model for Weinstein stage 4 downtrends.
+- Risk 0.3–0.5% per trade; A-grade setup about 25% of the account; 4–8 leading stocks; total open risk under 2.5%.
+- Exits: trim 10–15% at 3–5R and move the stop to breakeven; trail the core on daily closes under the 9/21 EMA; exit 100% into a volume blow-off (volume doubles or triples); cover shorts in 2–3 days.
+- Portfolio margin 200–350% gross is account-level and not in the screener.
+
 ## Risk
 - About 0.5% of equity per trade; position size = risk % / stop %.
 - Stop at most 0.5× ADR and under 3%; rarely wider than 2.5%.

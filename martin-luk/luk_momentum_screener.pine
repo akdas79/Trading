@@ -8,6 +8,8 @@
 //   Risk:    stop <= 0.5x ADR and < 3% from entry (LoD for longs, HoD for shorts); earnings guard 5 days
 // v5 adds (TraderLion interview, Jan 2026): confluence count, weekly 9/21 + inside-week checks, weekly-below-9E
 //   requirement for shorts, QQQ>50EMA short gate, position size from 0.5% risk / stop %, parabolic-long flag.
+// v6 adds (Muninn overview video): gap-day AVWAP anchor, handshake pullback flag, surfing flag, Weinstein stage 2/4,
+//   gap-from-base flag, volume blow-off flag.
 // Values marked (tunable) are my defaults, not numbers Luk gave. Use on the 1D timeframe.
 indicator("Luk-Style Momentum Screener", shorttitle = "LukMomo", overlay = true)
 
@@ -34,6 +36,8 @@ pivL      = input.int(10,      "AVWAP swing: bars left",           group = grpS)
 pivR      = input.int(3,       "AVWAP swing: bars right",          group = grpS)
 confTol   = input.float(0.25,  "Confluence: level touch within x * ADR%", group = grpS) // tunable
 paraAdr   = input.float(3.0,   "Parabolic long: below 9 EMA by x * ADR", group = grpS)  // tunable
+blowRvol  = input.float(2.0,   "Blow-off: relative volume >= x",   group = grpS)  // "volume doubles or triples"
+blowExt   = input.float(2.0,   "Blow-off: above 9 EMA by x * ADR", group = grpS)  // tunable
 
 grpB = "Relative strength"
 benchSym   = input.symbol("AMEX:SPY", "Benchmark",                 group = grpB)
@@ -108,13 +112,26 @@ else if not na(cvL)
     cvL  += volume
 avwapH = cvH > 0 ? cpvH / cvH : na
 avwapL = cvL > 0 ? cpvL / cvL : na
-distAv = math.min(nz(math.abs(close - avwapH), 1e9), nz(math.abs(close - avwapL), 1e9)) / close * 100
+
+// Third AVWAP anchor: the latest catalyst/gap day (gap >= min on heavy volume). Luk anchors to the gap day,
+// the recent swing high, and the pullback pivot low.
+isGapDay = gapPct >= gapMin and rvol >= gapRvol
+var float cpvG = na
+var float cvG  = na
+if isGapDay
+    cpvG := hlc3 * volume
+    cvG  := volume
+else if not na(cvG)
+    cpvG += hlc3 * volume
+    cvG  += volume
+avwapG = cvG > 0 ? cpvG / cvG : na
+distAv = math.min(nz(math.abs(close - avwapH), 1e9), nz(math.abs(close - avwapL), 1e9), nz(math.abs(close - avwapG), 1e9)) / close * 100
 
 // Confluence: how many support levels the day's range touched (9/21/50/150 EMA, both AVWAPs).
 // Luk: best pullbacks are where AVWAP + EMA + prior highs/gaps stack up. Prior highs/gaps are not counted here.
 touch(l, tf) => na(l) ? 0 : (low <= l * (1 + tf) and high >= l * (1 - tf) ? 1 : 0)
 tolFrac    = confTol * adrPct / 100
-confluence = touch(ema9, tolFrac) + touch(ema21, tolFrac) + touch(ema50, tolFrac) + touch(ema150, tolFrac) + touch(avwapH, tolFrac) + touch(avwapL, tolFrac)
+confluence = touch(ema9, tolFrac) + touch(ema21, tolFrac) + touch(ema50, tolFrac) + touch(ema150, tolFrac) + touch(avwapH, tolFrac) + touch(avwapL, tolFrac) + touch(avwapG, tolFrac)
 
 // ───────── Filters ─────────
 liquid   = close >= minPrice and dolVolM >= minDolVol
@@ -133,6 +150,11 @@ wk21     = request.security(syminfo.tickerid, "W", ta.ema(close, 21), lookahead 
 wkInside = request.security(syminfo.tickerid, "W", high < high[1] and low > low[1] ? 1 : 0, lookahead = barmerge.lookahead_off)
 wkUp     = close > wk9 and wk9 > wk21
 wkBelow9 = close < wk9
+// Weinstein stages (his long playbook flipped for stage 4 shorts): price vs a rising/falling 30-week average
+wk30     = request.security(syminfo.tickerid, "W", ta.sma(close, 30), lookahead = barmerge.lookahead_off)
+wk30p    = request.security(syminfo.tickerid, "W", ta.sma(close, 30)[1], lookahead = barmerge.lookahead_off)
+stage2   = close > wk30 and wk30 > wk30p
+stage4   = close < wk30 and wk30 < wk30p
 
 anchorUp = request.security(anchorSym, "D", close > ta.ema(close, 9) ? 1 : 0, lookahead = barmerge.lookahead_off)
 qqqUp    = request.security("NASDAQ:QQQ", "D", close > ta.ema(close, 50) ? 1 : 0, lookahead = barmerge.lookahead_off)
@@ -151,6 +173,16 @@ coil      = trendL and (converged or insideDay)
 distEma  = math.min(math.abs(close - ema9), math.abs(close - ema21)) / close * 100
 pullback = trendL and (distEma <= pbMult * adrPct or distAv <= pbMult * adrPct) and close < ta.highest(high, 10)
 
+// "Handshake" pullback (Muninn): leg up, then an orderly 3-5 day pullback into the rising 9/21 EMA + AVWAP
+// on drying volume, undercutting the prior low and reclaiming the EMA.
+pbDays    = nz(ta.barssince(high >= ta.highest(high, 10)), 99)
+dryUp     = ta.sma(volume, 3) < ta.sma(volume, 20)
+undercut  = low < low[1] and close > ema21
+handshake = pullback and pbDays >= 3 and pbDays <= 5 and dryUp and undercut
+
+surf    = close > ema9 and ema9 > ema21 and ema21 > ema50 and ema9 > ema9[3]    // "surfing rising moving averages" (leader scan)
+gapBase = gapper and close[1] > (ta.highest(high, 60)[1] + ta.lowest(low, 60)[1]) / 2   // EP gapping out of the upper half of a base
+
 bounceDist = math.min(math.abs(high - ema9), math.abs(high - ema21), math.abs(high - ema50)) / close * 100
 shortBounce = trendS and bounceDist <= pbMult * adrPct and close < ema21 and close > ta.lowest(low, 5) and wkBelow9
 
@@ -168,6 +200,7 @@ posPct     = stopPct > 0 ? riskPct / stopPct * 100 : na            // position s
 extPct     = (close / ema9 - 1) * 100        // extension above the 9 EMA ("wait for the 9 to catch up")
 extInAdr   = adrPct > 0 ? extPct / adrPct : na
 paraLong   = liquid and not na(extInAdr) and extInAdr <= -paraAdr   // stretched far below the 9 EMA (his April 2025 TQQQ-style parabolic long)
+blowOff    = liquid and not na(extInAdr) and extInAdr >= blowExt and rvol >= blowRvol   // volume blow-off: he exits 100% into strength
 daysToEarn = na(earnings.future_time) ? na : (earnings.future_time - timenow) / 86400000.0
 earnGuard  = not na(daysToEarn) and daysToEarn >= 0 and daysToEarn <= earnDays
 actionable = signal != 0 and signal != 3 and riskOK and not earnGuard and (signal > 0 or shortGate)
@@ -201,7 +234,7 @@ if showHud and barstate.islast
     table.cell(hud, 0, 8, "Size @ risk", text_color = color.gray)
     table.cell(hud, 1, 8, fmt(posPct, "#") + "% of acct", text_color = cW)
     table.cell(hud, 0, 9, "Weekly", text_color = color.gray)
-    table.cell(hud, 1, 9, (wkUp ? "above 9, 9>21" : wkBelow9 ? "below 9E" : "mixed") + (wkInside == 1 ? " | inside wk" : ""), text_color = wkUp ? cG : wkBelow9 ? cR : cO)
+    table.cell(hud, 1, 9, (wkUp ? "above 9, 9>21" : wkBelow9 ? "below 9E" : "mixed") + (wkInside == 1 ? " | inside wk" : "") + (stage4 ? " | S4" : stage2 ? " | S2" : ""), text_color = wkUp ? cG : wkBelow9 ? cR : cO)
 
 // ───────── Chart visuals ─────────
 bgcolor(upgraded ? color.new(color.green, 85) : na, title = "List upgrade")
@@ -248,6 +281,13 @@ plot(wkInside,               "Weekly inside bar",                display = dw)
 plot(shortGate ? 1 : 0,      "Short gate open",                  display = dw)
 plot(posPct,                 "Size % of acct @ risk",            display = dw)
 plot(paraLong ? 1 : 0,       "Parabolic long (stretched below 9E)", display = dw)
+plot(handshake ? 1 : 0,      "Handshake pullback (3-5d, dry-up)", display = dw)
+plot(pbDays,                 "Days since 10D high",              display = dw)
+plot(surf ? 1 : 0,           "Surfing rising 9/21/50",           display = dw)
+plot(gapBase ? 1 : 0,        "Gapper out of upper half of 60D range", display = dw)
+plot(stage2 ? 1 : 0,         "Weinstein stage 2",                display = dw)
+plot(stage4 ? 1 : 0,         "Weinstein stage 4",                display = dw)
+plot(blowOff ? 1 : 0,        "Volume blow-off (exit signal)",    display = dw)
 
 // ───────── Alerts ─────────
 alertcondition(signal == 3, "Luk gapper",       "{{ticker}} liquid gapper: add to tracking, wait for the 9 EMA")
@@ -255,5 +295,7 @@ alertcondition(signal == 2, "Luk coil",         "{{ticker}} tight / EMA converge
 alertcondition(signal == 1, "Luk pullback",     "{{ticker}} pullback to rising EMA / AVWAP in a Leading name")
 alertcondition(signal == 1 and confluence >= 3, "Luk stacked pullback", "{{ticker}} pullback with 3+ support levels stacked")
 alertcondition(paraLong, "Luk parabolic long", "{{ticker}} stretched far below the 9 EMA")
+alertcondition(handshake, "Luk handshake", "{{ticker}} orderly pullback into rising EMA + AVWAP, undercut and reclaim")
+alertcondition(blowOff, "Luk blow-off", "{{ticker}} volume blow-off, extended above the 9 EMA")
 alertcondition(signal == -1, "Luk short bounce", "{{ticker}} bounce into declining EMA in a Lagging name")
 alertcondition(upgraded and bucket == 2, "Luk upgrade to Leading", "{{ticker}} upgraded to Leading list")
