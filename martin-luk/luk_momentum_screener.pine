@@ -1,0 +1,259 @@
+//@version=6
+// Luk-Style Momentum Screener v4 — for TradingView Pine Screener (also works as a chart overlay)
+// Rebuilt from the Muninn "How Martin Luk Scans For Stocks" transcript (2026 process):
+//   Lists:   Leading = price>50EMA & 50EMA>150EMA | Lagging = the inverse | Mediocre = tangled
+//   Shelves: >$500M/day on top, $100-500M underneath
+//   Scans:   Potent (liquid, >50EMA, big daily gain) | Pre-market gappers (>=4%) | Weekend Leader (1M perf)
+//   Setups:  ~2/3 of longs are pullbacks to rising 9/21 EMA or anchored VWAP; shorts fade bounces into declining 9/21/50
+//   Risk:    stop <= 0.5x ADR and < 3% from entry (LoD for longs, HoD for shorts); earnings guard 5 days
+// v5 adds (TraderLion interview, Jan 2026): confluence count, weekly 9/21 + inside-week checks, weekly-below-9E
+//   requirement for shorts, QQQ>50EMA short gate, position size from 0.5% risk / stop %, parabolic-long flag.
+// Values marked (tunable) are my defaults, not numbers Luk gave. Use on the 1D timeframe.
+indicator("Luk-Style Momentum Screener", shorttitle = "LukMomo", overlay = true)
+
+// ───────── Inputs ─────────
+grpU = "Universe"
+minPrice  = input.float(5.0,   "Min price ($)",                    group = grpU)
+minDolVol = input.float(100.0, "Min 20D avg $ volume (M)",         group = grpU)  // $100M floor
+shelfTop  = input.float(500.0, "Top liquidity shelf ($M/day)",     group = grpU)
+minAdr    = input.float(5.0,   "Min ADR % (setups)",               group = grpU)  // tunable; Luk now favours liquidity over raw ADR
+adrLen    = input.int(20,      "ADR length",                       group = grpU)
+minMove   = input.float(30.0,  "Min move % over 1M/3M/6M",         group = grpU)
+
+grpP = "Potent / gapper scans"
+potentPct = input.float(5.0,   "Potent: min daily gain %",         group = grpP)  // tunable
+buyoutAdr = input.float(2.0,   "Exclude if ADR% below (buyout proxy)", group = grpP)
+skipBio   = input.bool(true,   "Exclude biotech",                  group = grpP)
+gapMin    = input.float(4.0,   "Gapper: min gap %",                group = grpP)
+gapRvol   = input.float(2.0,   "Gapper: min relative volume",      group = grpP)  // tunable stand-in for pre-market volume
+
+grpS = "Setups"
+convMult  = input.float(0.5,   "EMA convergence: spread <= x * ADR%", group = grpS) // tunable
+pbMult    = input.float(0.5,   "Pullback: within x * ADR% of EMA / AVWAP", group = grpS) // tunable
+pivL      = input.int(10,      "AVWAP swing: bars left",           group = grpS)
+pivR      = input.int(3,       "AVWAP swing: bars right",          group = grpS)
+confTol   = input.float(0.25,  "Confluence: level touch within x * ADR%", group = grpS) // tunable
+paraAdr   = input.float(3.0,   "Parabolic long: below 9 EMA by x * ADR", group = grpS)  // tunable
+
+grpB = "Relative strength"
+benchSym   = input.symbol("AMEX:SPY", "Benchmark",                 group = grpB)
+rsLookback = input.int(252,    "RS line new-high lookback (bars)", group = grpB)
+
+grpH = "Risk HUD / regime"
+stopAdrMax = input.float(0.5,  "Max stop distance (x ADR)",        group = grpH)
+stopPctMax = input.float(3.0,  "Max stop distance (%)",            group = grpH)
+earnDays   = input.int(5,      "Earnings guard (days)",            group = grpH)
+anchorSym  = input.symbol("NYSE:GLW", "Anchor leader (regime)",    group = grpH)  // Luk's late-June 2026 anchor; swap for the current one
+showHud    = input.bool(true,  "Show HUD table",                   group = grpH)
+riskPct    = input.float(0.5,  "Risk per trade (% of equity)",     group = grpH)  // Luk's standard ~0.5%
+gateShorts = input.bool(true,  "Gate shorts when QQQ > 50 EMA",    group = grpH)  // tunable: he is still studying this rule
+
+// ───────── Core series ─────────
+ema9   = ta.ema(close, 9)
+ema21  = ta.ema(close, 21)
+ema50  = ta.ema(close, 50)
+ema150 = ta.ema(close, 150)
+
+adrPct  = ta.sma(high / low - 1, adrLen) * 100
+dolVolM = ta.sma(close * volume, 20) / 1e6
+rvol    = volume / ta.sma(volume, 50)
+gapPct  = (open / close[1] - 1) * 100
+dayPct  = (close / close[1] - 1) * 100
+
+perf(n) => bar_index >= n ? (close / close[n] - 1) * 100 : na
+p1m  = perf(21)
+p3m  = perf(63)
+p6m  = perf(126)
+p9m  = perf(189)
+p12m = perf(252)
+bestMove = math.max(nz(p1m, -999), nz(p3m, -999), nz(p6m, -999))
+rsScore  = 0.4 * nz(p3m) + 0.2 * nz(p6m, nz(p3m)) + 0.2 * nz(p9m, nz(p6m, nz(p3m))) + 0.2 * nz(p12m, nz(p9m, nz(p6m, nz(p3m))))
+
+bench     = request.security(benchSym, timeframe.period, close, lookahead = barmerge.lookahead_off)
+rsLine    = close / bench
+rsNewHigh = rsLine >= ta.highest(rsLine, math.min(rsLookback, bar_index + 1))
+
+mcapB = na(syminfo.shares_outstanding_total) ? na : syminfo.shares_outstanding_total * close / 1e9
+
+// ───────── Watchlist buckets (2026 rules: 50 & 150 EMA) ─────────
+// 2 = Leading, 1 = Mediocre, 0 = Lagging
+bucket   = close > ema50 and ema50 > ema150 ? 2 : close < ema50 and ema50 < ema150 ? 0 : 1
+upgraded = bucket > bucket[1]
+shelf    = dolVolM >= shelfTop ? 2 : dolVolM >= minDolVol ? 1 : 0   // 2 = >$500M, 1 = $100-500M, 0 = below floor
+
+// ───────── Anchored VWAP from last swing high / low ─────────
+ph = ta.pivothigh(high, pivL, pivR)
+pl = ta.pivotlow(low, pivL, pivR)
+var float cpvH = na
+var float cvH  = na
+var float cpvL = na
+var float cvL  = na
+if not na(ph)
+    cpvH := 0.0
+    cvH  := 0.0
+    for i = 0 to pivR
+        cpvH += hlc3[i] * volume[i]
+        cvH  += volume[i]
+else if not na(cvH)
+    cpvH += hlc3 * volume
+    cvH  += volume
+if not na(pl)
+    cpvL := 0.0
+    cvL  := 0.0
+    for i = 0 to pivR
+        cpvL += hlc3[i] * volume[i]
+        cvL  += volume[i]
+else if not na(cvL)
+    cpvL += hlc3 * volume
+    cvL  += volume
+avwapH = cvH > 0 ? cpvH / cvH : na
+avwapL = cvL > 0 ? cpvL / cvL : na
+distAv = math.min(nz(math.abs(close - avwapH), 1e9), nz(math.abs(close - avwapL), 1e9)) / close * 100
+
+// Confluence: how many support levels the day's range touched (9/21/50/150 EMA, both AVWAPs).
+// Luk: best pullbacks are where AVWAP + EMA + prior highs/gaps stack up. Prior highs/gaps are not counted here.
+touch(l, tf) => na(l) ? 0 : (low <= l * (1 + tf) and high >= l * (1 - tf) ? 1 : 0)
+tolFrac    = confTol * adrPct / 100
+confluence = touch(ema9, tolFrac) + touch(ema21, tolFrac) + touch(ema50, tolFrac) + touch(ema150, tolFrac) + touch(avwapH, tolFrac) + touch(avwapL, tolFrac)
+
+// ───────── Filters ─────────
+liquid   = close >= minPrice and dolVolM >= minDolVol
+volatile = adrPct >= minAdr
+leader   = bestMove >= minMove
+basePass = liquid and volatile and leader
+
+isBio    = skipBio and str.contains(str.lower(syminfo.industry), "biotech")
+potent   = liquid and close > ema50 and dayPct >= potentPct and adrPct >= buyoutAdr and not isBio
+gapper   = liquid and gapPct >= gapMin and rvol >= gapRvol and close > open
+
+// ───────── Weekly structure & regime gates ─────────
+// Luk checks the weekly before shorting (RKLB, SNDK lessons) and for base quality (inside week, pin bar).
+wk9      = request.security(syminfo.tickerid, "W", ta.ema(close, 9),  lookahead = barmerge.lookahead_off)
+wk21     = request.security(syminfo.tickerid, "W", ta.ema(close, 21), lookahead = barmerge.lookahead_off)
+wkInside = request.security(syminfo.tickerid, "W", high < high[1] and low > low[1] ? 1 : 0, lookahead = barmerge.lookahead_off)
+wkUp     = close > wk9 and wk9 > wk21
+wkBelow9 = close < wk9
+
+anchorUp = request.security(anchorSym, "D", close > ta.ema(close, 9) ? 1 : 0, lookahead = barmerge.lookahead_off)
+qqqUp    = request.security("NASDAQ:QQQ", "D", close > ta.ema(close, 50) ? 1 : 0, lookahead = barmerge.lookahead_off)
+iwmDown  = request.security("AMEX:IWM", "D", close < ta.ema(close, 50) ? 1 : 0, lookahead = barmerge.lookahead_off)
+shortGate = not gateShorts or qqqUp == 0
+
+// ───────── Setups ─────────
+trendL = bucket == 2 and ema21 > ema50 and ema50 > ema50[5]
+trendS = bucket == 0 and ema21 < ema50 and ema50 < ema50[5]
+
+emaSpreadPct = (math.max(ema9, ema21, ema50) - math.min(ema9, ema21, ema50)) / close * 100
+converged = emaSpreadPct <= convMult * adrPct
+insideDay = high < high[1] and low > low[1]
+coil      = trendL and (converged or insideDay)
+
+distEma  = math.min(math.abs(close - ema9), math.abs(close - ema21)) / close * 100
+pullback = trendL and (distEma <= pbMult * adrPct or distAv <= pbMult * adrPct) and close < ta.highest(high, 10)
+
+bounceDist = math.min(math.abs(high - ema9), math.abs(high - ema21), math.abs(high - ema50)) / close * 100
+shortBounce = trendS and bounceDist <= pbMult * adrPct and close < ema21 and close > ta.lowest(low, 5) and wkBelow9
+
+// Signal: 3 = gapper (add to tracking, don't chase), 2 = coil, 1 = pullback long, -1 = short bounce, 0 = none
+signal = not liquid ? 0 : gapper ? 3 : (basePass and coil) ? 2 : (basePass and pullback) ? 1 : (volatile and shortBounce) ? -1 : 0
+
+// ───────── Risk HUD ─────────
+lodDistPct = (close - low) / close * 100     // long stop at low of day
+hodDistPct = (high - close) / close * 100    // short stop at high of day
+stopPct    = signal < 0 ? hodDistPct : lodDistPct
+stopInAdr  = adrPct > 0 ? stopPct / adrPct : na
+riskOK     = stopInAdr <= stopAdrMax and stopPct <= stopPctMax
+posPct     = stopPct > 0 ? riskPct / stopPct * 100 : na            // position size as % of account: risk% / stop%
+
+extPct     = (close / ema9 - 1) * 100        // extension above the 9 EMA ("wait for the 9 to catch up")
+extInAdr   = adrPct > 0 ? extPct / adrPct : na
+paraLong   = liquid and not na(extInAdr) and extInAdr <= -paraAdr   // stretched far below the 9 EMA (his April 2025 TQQQ-style parabolic long)
+daysToEarn = na(earnings.future_time) ? na : (earnings.future_time - timenow) / 86400000.0
+earnGuard  = not na(daysToEarn) and daysToEarn >= 0 and daysToEarn <= earnDays
+actionable = signal != 0 and signal != 3 and riskOK and not earnGuard and (signal > 0 or shortGate)
+
+// Regime checks (2 of Luk's 4 signals are computable; own-trade feedback and list headcount are manual)
+smallCapWarn = qqqUp == 1 and iwmDown == 1   // IWM cracked while QQQ still holds (tunable proxy)
+
+fmt(x, d) => na(x) ? "—" : str.tostring(x, d)
+var table hud = table.new(position.top_right, 2, 10, bgcolor = color.new(color.black, 15), border_width = 1)
+if showHud and barstate.islast
+    cG = color.new(color.lime, 0)
+    cR = color.new(color.red, 0)
+    cO = color.new(color.orange, 0)
+    cW = color.white
+    table.cell(hud, 0, 0, "ADR%", text_color = color.gray)
+    table.cell(hud, 1, 0, fmt(adrPct, "#.##") + "%", text_color = adrPct >= minAdr ? cG : cO)
+    table.cell(hud, 0, 1, signal < 0 ? "HoD dist" : "LoD dist", text_color = color.gray)
+    table.cell(hud, 1, 1, fmt(stopPct, "#.##") + "% (" + fmt(stopInAdr, "#.##") + "x)", text_color = riskOK ? cG : cR)
+    table.cell(hud, 0, 2, "Ext 9E", text_color = color.gray)
+    table.cell(hud, 1, 2, fmt(extPct, "#.#") + "% (" + fmt(extInAdr, "#.#") + "x)", text_color = extInAdr < 1 ? cG : extInAdr < 2 ? cO : cR)
+    table.cell(hud, 0, 3, "$Vol 20D", text_color = color.gray)
+    table.cell(hud, 1, 3, (dolVolM >= 1000 ? fmt(dolVolM / 1000, "#.##") + "B" : fmt(dolVolM, "#") + "M") + (shelf == 2 ? " top" : shelf == 1 ? " mid" : " low"), text_color = shelf == 2 ? cG : shelf == 1 ? cO : cR)
+    table.cell(hud, 0, 4, "Earnings", text_color = color.gray)
+    table.cell(hud, 1, 4, na(daysToEarn) ? "—" : fmt(daysToEarn, "#") + "d", text_color = earnGuard ? cR : cW)
+    table.cell(hud, 0, 5, "List", text_color = color.gray)
+    table.cell(hud, 1, 5, bucket == 2 ? "LEADING" : bucket == 1 ? "MEDIOCRE" : "LAGGING", text_color = bucket == 2 ? cG : bucket == 1 ? cO : cR)
+    table.cell(hud, 0, 6, "Anchor 9E", text_color = color.gray)
+    table.cell(hud, 1, 6, anchorUp == 1 ? "above" : "BELOW", text_color = anchorUp == 1 ? cG : cR)
+    table.cell(hud, 0, 7, "QQQ/IWM", text_color = color.gray)
+    table.cell(hud, 1, 7, smallCapWarn ? "IWM cracked" : qqqUp == 1 ? "QQQ>50E, shorts gated" : "QQQ<50E", text_color = smallCapWarn ? cR : qqqUp == 1 ? cO : cG)
+    table.cell(hud, 0, 8, "Size @ risk", text_color = color.gray)
+    table.cell(hud, 1, 8, fmt(posPct, "#") + "% of acct", text_color = cW)
+    table.cell(hud, 0, 9, "Weekly", text_color = color.gray)
+    table.cell(hud, 1, 9, (wkUp ? "above 9, 9>21" : wkBelow9 ? "below 9E" : "mixed") + (wkInside == 1 ? " | inside wk" : ""), text_color = wkUp ? cG : wkBelow9 ? cR : cO)
+
+// ───────── Chart visuals ─────────
+bgcolor(upgraded ? color.new(color.green, 85) : na, title = "List upgrade")
+plot(ema9,   "EMA 9",   color = color.new(color.aqua, 0))
+plot(ema21,  "EMA 21",  color = color.new(color.orange, 0))
+plot(ema50,  "EMA 50",  color = color.new(color.red, 0))
+plot(ema150, "EMA 150", color = color.new(color.gray, 0))
+plot(avwapH, "AVWAP swing high", color = color.new(color.fuchsia, 20), style = plot.style_linebr)
+plot(avwapL, "AVWAP swing low",  color = color.new(color.teal, 20), style = plot.style_linebr)
+plotshape(signal == 3,  "Gapper", shape.triangleup,   location.belowbar, color.lime,   size = size.small, text = "GAP")
+plotshape(signal == 2,  "Coil",   shape.diamond,      location.belowbar, color.yellow, size = size.tiny)
+plotshape(signal == 1,  "PB",     shape.circle,       location.belowbar, color.aqua,   size = size.tiny)
+plotshape(signal == -1, "Short",  shape.triangledown, location.abovebar, color.red,    size = size.small, text = "SH")
+
+// ───────── Screener columns ─────────
+dw = display.data_window
+plot(bucket,                 "List (2Lead 1Med 0Lag)",           display = dw)
+plot(shelf,                  "Shelf (2:>500M 1:100-500M)",       display = dw)
+plot(upgraded ? 1 : 0,       "List upgrade today",               display = dw)
+plot(signal,                 "Signal (3Gap 2Coil 1PB -1Short)",  display = dw)
+plot(actionable ? 1 : 0,     "Actionable (setup+risk+no earnings)", display = dw)
+plot(potent ? 1 : 0,         "Potent scan",                      display = dw)
+plot(gapper ? 1 : 0,         "Gapper scan",                      display = dw)
+plot(basePass ? 1 : 0,       "Base pass",                        display = dw)
+plot(adrPct,                 "ADR %",                            display = dw)
+plot(dolVolM,                "$Vol 20D (M)",                     display = dw)
+plot(p1m,                    "Perf 1M % (leader scan)",          display = dw)
+plot(p3m,                    "Perf 3M %",                        display = dw)
+plot(p6m,                    "Perf 6M %",                        display = dw)
+plot(rsScore,                "RS score",                         display = dw)
+plot(rsNewHigh ? 1 : 0,      "RS line new high",                 display = dw)
+plot(emaSpreadPct / adrPct,  "EMA spread / ADR",                 display = dw)
+plot(dayPct,                 "Day %",                            display = dw)
+plot(gapPct,                 "Gap %",                            display = dw)
+plot(rvol,                   "RVol (50D)",                       display = dw)
+plot(stopPct,                "Stop dist % (LoD/HoD)",            display = dw)
+plot(stopInAdr,              "Stop dist / ADR",                  display = dw)
+plot(extPct,                 "Ext % (9 EMA)",                    display = dw)
+plot(daysToEarn,             "Days to earnings",                 display = dw)
+plot(mcapB,                  "Market cap ($B)",                  display = dw)
+plot(confluence,             "Confluence (levels touched)",      display = dw)
+plot(wkUp ? 1 : 0,           "Weekly: above 9E and 9>21",        display = dw)
+plot(wkInside,               "Weekly inside bar",                display = dw)
+plot(shortGate ? 1 : 0,      "Short gate open",                  display = dw)
+plot(posPct,                 "Size % of acct @ risk",            display = dw)
+plot(paraLong ? 1 : 0,       "Parabolic long (stretched below 9E)", display = dw)
+
+// ───────── Alerts ─────────
+alertcondition(signal == 3, "Luk gapper",       "{{ticker}} liquid gapper: add to tracking, wait for the 9 EMA")
+alertcondition(signal == 2, "Luk coil",         "{{ticker}} tight / EMA convergence in a Leading name")
+alertcondition(signal == 1, "Luk pullback",     "{{ticker}} pullback to rising EMA / AVWAP in a Leading name")
+alertcondition(signal == 1 and confluence >= 3, "Luk stacked pullback", "{{ticker}} pullback with 3+ support levels stacked")
+alertcondition(paraLong, "Luk parabolic long", "{{ticker}} stretched far below the 9 EMA")
+alertcondition(signal == -1, "Luk short bounce", "{{ticker}} bounce into declining EMA in a Lagging name")
+alertcondition(upgraded and bucket == 2, "Luk upgrade to Leading", "{{ticker}} upgraded to Leading list")
