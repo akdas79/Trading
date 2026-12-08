@@ -62,6 +62,18 @@ Luk's own words outrank the third-party summaries above where they conflict.
 - Equity-curve rule: sell into strength partly to keep the equity curve near highs; he sat out the end of the year after the 26% December 2025 drawdown.
 - Not codable: his AVWAP anchor on the major April swing low (use TradingView's built-in Anchored VWAP), intraday entries, and sector ETF reads.
 
+## Sixth source: Muninn "Martin Luk's 2026 trades" video (630 stream trades, 427 R)
+- Stops around 1%. A stock must move right away before he adds size. Three stop-outs in a morning is normal and not enough to call the rally over or start shorting; he backs off and waits. In 2026, QQQ was still up about 1% a week after days with three or more longs stopped out.
+- Own stop rate beats any indicator: if 8 to 10 of the last 10 entries failed, that is the signal. *Manual.* He uses no breadth indicators.
+- Hot theme beats chart quality: given two identical charts he takes the one in the hot sector, even a worse chart in a better sector. Cold groups are usually skipped; when he buys one anyway (Rivian, July) he stops out the same day. Half of 2026 gains came from optical networking, crypto and quantum.
+- Nightly, by hand, in Hong Kong: Leading = above 50 and 50 > 150 EMA; weak ones below go in another list; the biggest names (over $500M/day) stay on top. Screen has four lists: open longs, open shorts, ready setups, watching. Before the open he checks pre-market gaps and open positions.
+- Longs: prefers the highest dollar volume, billion-dollar-a-day names. *Script: "Long mega-liquid" column.*
+- Shorts: most traded over $3B/day, and 4 in 10 were the single most liquid stock in the theme. He waits for crowded former leaders (Micron, SanDisk) to crack rather than hunting thin small caps. *Script: "Short liquid" column (flag, not a gate).*
+- Direct shorts, not inverse or volatility ETFs (ETFs lost about 10 R vs +185 R on direct shorts).
+- He flips bias days before QQQ's 10/21 EMA cross (4 of 5 big turns in 2026), e.g. 50% short to 250% long in June. The Pine Screener cannot see this; use the anchor (GLW) and own trade feedback.
+- Corning (GLW) is the anchor for market strength. When it broke its 9 EMA while software longs held, he cut chips/optics and kept software. *HUD anchor row.*
+- Gap risk with tight stops: a silver ETF gapped up over 3% and stopped out all 10 open shorts at once. Other traders in the video (Bonde, Kell) stop trading after about 3 failed breakouts.
+
 ## Risk
 - About 0.5% of equity per trade; position size = risk % / stop %.
 - Stop at most 0.5× ADR and under 3%; rarely wider than 2.5%.

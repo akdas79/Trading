@@ -23,6 +23,8 @@ grpU = "Universe"
 minPrice  = input.float(5.0,   "Min price ($)",                    group = grpU)
 minDolVol = input.float(100.0, "Min 20D avg $ volume (M)",         group = grpU)  // $100M floor
 shelfTop  = input.float(500.0, "Top liquidity shelf ($M/day)",     group = grpU)
+longMega  = input.float(1000.0, "Long 'billion-dollar' name ($M/day)", group = grpU)  // Luk: on longs he sticks to billion-dollar-a-day names
+shortMega = input.float(3000.0, "Short liquidity ($M/day)",           group = grpU)  // most of his shorts traded over $3B/day (mine: shown as a flag, not a gate)
 minAdr    = input.float(5.0,   "Min ADR % (setups)",               group = grpU)  // tunable; Luk now favours liquidity over raw ADR
 adrLen    = input.int(20,      "ADR length",                       group = grpU)
 minMove   = input.float(30.0,  "Min move % over 1M/3M/6M",         group = grpU)
@@ -306,6 +308,8 @@ plot(bucket,                 "List (2Lead 1Med 0Lag)",           display = dw)
 plot(sectorCode,             "Sector code (see list in script)", display = dw)
 plot(strictMed,              "E_Mediocre strict (price between 50 and 150 EMA)", display = dw)
 plot(bucket * 10 + shelf,    "List+Shelf code (22 LeadTop 21 LeadT2 12 MedTop 11 MedT2 02 LagTop 01 LagT2)", display = dw)
+plot(dolVolM >= longMega ? 1 : 0,  "Long mega-liquid (>= $1B/day)", display = dw)
+plot(dolVolM >= shortMega ? 1 : 0, "Short liquid (>= $3B/day)",     display = dw)
 plot(shelf,                  "Shelf (2:>500M 1:100-500M)",       display = dw)
 plot(upgraded ? 1 : 0,       "List upgrade today",               display = dw)
 plot(signal,                 "Signal (3Gap 2Coil 1PB -1Short)",  display = dw)
