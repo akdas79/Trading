@@ -10,6 +10,8 @@
 //   requirement for shorts, QQQ>50EMA short gate, position size from 0.5% risk / stop %, parabolic-long flag.
 // v6 adds (Muninn overview video): gap-day AVWAP anchor, handshake pullback flag, surfing flag, Weinstein stage 2/4,
 //   gap-from-base flag, volume blow-off flag.
+// v8 (Luk livestream, Nov 2026): weekly 150 EMA distance, stock-vs-QQQ and IWM-vs-QQQ day columns, 150 EMA added to
+//   short-bounce levels, handshake volume dry-up now optional (Luk ignores bounce volume).
 // v7 adds (Muninn theme study): per-stock theme cluster flag (4% over 21 EMA in 3 days), Bonde 15%-in-10-days flag.
 // Values marked (tunable) are my defaults, not numbers Luk gave. Use on the 1D timeframe.
 indicator("Luk-Style Momentum Screener", shorttitle = "LukMomo", overlay = true)
@@ -42,6 +44,7 @@ confTol   = input.float(0.25,  "Confluence: level touch within x * ADR%", group 
 paraAdr   = input.float(3.0,   "Parabolic long: below 9 EMA by x * ADR", group = grpS)  // tunable
 blowRvol  = input.float(2.0,   "Blow-off: relative volume >= x",   group = grpS)  // "volume doubles or triples"
 blowExt   = input.float(2.0,   "Blow-off: above 9 EMA by x * ADR", group = grpS)  // tunable
+needDryUp = input.bool(false,  "Handshake: require volume dry-up", group = grpS)  // Muninn's summary says yes; Luk said on stream he ignores volume on the bounce
 
 grpB = "Relative strength"
 benchSym   = input.symbol("AMEX:SPY", "Benchmark",                 group = grpB)
@@ -167,6 +170,13 @@ wk30     = request.security(syminfo.tickerid, "W", ta.sma(close, 30), lookahead 
 wk30p    = request.security(syminfo.tickerid, "W", ta.sma(close, 30)[1], lookahead = barmerge.lookahead_off)
 stage2   = close > wk30 and wk30 > wk30p
 stage4   = close < wk30 and wk30 < wk30p
+// Weekly 150 EMA is a key level for beaten-down leaders; IWM/QQQ day moves are his breadth proxy
+wk150     = request.security(syminfo.tickerid, "W", ta.ema(close, 150), lookahead = barmerge.lookahead_off)
+distWk150 = (close / wk150 - 1) * 100
+qqqDay    = request.security("NASDAQ:QQQ", "D", (close / close[1] - 1) * 100, lookahead = barmerge.lookahead_off)
+iwmDay    = request.security("AMEX:IWM", "D", (close / close[1] - 1) * 100, lookahead = barmerge.lookahead_off)
+rsVsQqq   = dayPct - qqqDay      // stock vs QQQ today (Luk: Tesla opening near highs while QQQ sat at lows = relative strength)
+iwmVsQqq  = iwmDay - qqqDay      // "stronger Russell = improving breadth"
 
 anchorUp = request.security(anchorSym, "D", close > ta.ema(close, 9) ? 1 : 0, lookahead = barmerge.lookahead_off)
 qqqUp    = request.security("NASDAQ:QQQ", "D", close > ta.ema(close, 50) ? 1 : 0, lookahead = barmerge.lookahead_off)
@@ -190,12 +200,12 @@ pullback = trendL and (distEma <= pbMult * adrPct or distAv <= pbMult * adrPct) 
 pbDays    = nz(ta.barssince(high >= ta.highest(high, 10)), 99)
 dryUp     = ta.sma(volume, 3) < ta.sma(volume, 20)
 undercut  = low < low[1] and close > ema21
-handshake = pullback and pbDays >= 3 and pbDays <= 5 and dryUp and undercut
+handshake = pullback and pbDays >= 3 and pbDays <= 5 and (dryUp or not needDryUp) and undercut
 
 surf    = close > ema9 and ema9 > ema21 and ema21 > ema50 and ema9 > ema9[3]    // "surfing rising moving averages" (leader scan)
 gapBase = gapper and close[1] > (ta.highest(high, 60)[1] + ta.lowest(low, 60)[1]) / 2   // EP gapping out of the upper half of a base
 
-bounceDist = math.min(math.abs(high - ema9), math.abs(high - ema21), math.abs(high - ema50)) / close * 100
+bounceDist = math.min(math.abs(high - ema9), math.abs(high - ema21), math.abs(high - ema50), math.abs(high - ema150)) / close * 100
 shortBounce = trendS and bounceDist <= pbMult * adrPct and close < ema21 and close > ta.lowest(low, 5) and wkBelow9
 
 // Signal: 3 = gapper (add to tracking, don't chase), 2 = coil, 1 = pullback long, -1 = short bounce, 0 = none
@@ -221,7 +231,7 @@ actionable = signal != 0 and signal != 3 and riskOK and not earnGuard and (signa
 smallCapWarn = qqqUp == 1 and iwmDown == 1   // IWM cracked while QQQ still holds (tunable proxy)
 
 fmt(x, d) => na(x) ? "—" : str.tostring(x, d)
-var table hud = table.new(position.top_right, 2, 10, bgcolor = color.new(color.black, 15), border_width = 1)
+var table hud = table.new(position.top_right, 2, 11, bgcolor = color.new(color.black, 15), border_width = 1)
 if showHud and barstate.islast
     cG = color.new(color.lime, 0)
     cR = color.new(color.red, 0)
@@ -247,6 +257,8 @@ if showHud and barstate.islast
     table.cell(hud, 1, 8, fmt(posPct, "#") + "% of acct", text_color = cW)
     table.cell(hud, 0, 9, "Weekly", text_color = color.gray)
     table.cell(hud, 1, 9, (wkUp ? "above 9, 9>21" : wkBelow9 ? "below 9E" : "mixed") + (wkInside == 1 ? " | inside wk" : "") + (stage4 ? " | S4" : stage2 ? " | S2" : ""), text_color = wkUp ? cG : wkBelow9 ? cR : cO)
+    table.cell(hud, 0, 10, "IWM-QQQ day", text_color = color.gray)
+    table.cell(hud, 1, 10, fmt(iwmVsQqq, "#.##") + "%", text_color = iwmVsQqq > 0 ? cG : cO)
 
 // ───────── Chart visuals ─────────
 bgcolor(upgraded ? color.new(color.green, 85) : na, title = "List upgrade")
@@ -304,6 +316,9 @@ plot(cluster ? 1 : 0,        "Theme cluster flag (count per sector)", display = 
 plot(up10 ? 1 : 0,           "Up 15%+ in 10 days (Bonde)",       display = dw)
 plot(ext21,                  "Ext % over 21 EMA",                display = dw)
 plot(ext21Jump,              "Ext over 21 EMA, change in lookback", display = dw)
+plot(rsVsQqq,                "Day % minus QQQ day %",            display = dw)
+plot(iwmVsQqq,               "IWM day % minus QQQ day %",        display = dw)
+plot(distWk150,              "% from weekly 150 EMA",            display = dw)
 
 // ───────── Alerts ─────────
 alertcondition(signal == 3, "Luk gapper",       "{{ticker}} liquid gapper: add to tracking, wait for the 9 EMA")

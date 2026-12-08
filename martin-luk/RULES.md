@@ -51,6 +51,17 @@ Sources: two transcripts pasted in chat (James Muninn's "How Martin Luk Scans Fo
 - Below roughly $500M/day he sees slippage and wider spreads; a small account can trade $50–100M/day names as an edge.
 - The cluster flag is one stock at a time. Counting 3+ per sector is a manual step.
 
+## Fifth source: Luk's own livestream (late Nov 2026, covering early Nov)
+Luk's own words outrank the third-party summaries above where they conflict.
+- Volume on the bounce: he does not consider it important. (Muninn's handshake description says volume dries up; the screener makes that optional, off by default.)
+- Short entries stack levels: bounce into the declining 9 / 21 / 150 EMA, plus an unfilled gap, a prior swing low, and the weekly 9/21 converging, ideally with QQQ/SPY and sector ETFs bouncing into resistance at the same time.
+- Mean-reversion longs: picked the fastest, most oversold names (SNDK about 30% below the declining 9 EMA); entry after a flush and strong 1-minute bounce at an unfilled gap, the AVWAP from the April low, and the weekly 150 EMA. Target: the declining 9, at most the declining 21. Not a multi-week hold.
+- Counter-trend and short exits: sell into strength, don't wait for breakdown confirmation; trim 15–25% early, raise the stop under the hourly 9 EMA / AVWAP on the rest.
+- Breadth proxy: a stronger Russell (IWM) on the day makes him lean bullish; stock holding near highs while QQQ sits at lows is relative strength.
+- Regime: after the Nasdaq's -6% day he sat out ("volatility too high, close too weak"). After a panic flush he prefers a longer base or a stronger bounce before shorting again. Former leaders were still below the declining weekly 9 EMA, some below the weekly 150.
+- Equity-curve rule: sell into strength partly to keep the equity curve near highs; he sat out the end of the year after the 26% December 2025 drawdown.
+- Not codable: his AVWAP anchor on the major April swing low (use TradingView's built-in Anchored VWAP), intraday entries, and sector ETF reads.
+
 ## Risk
 - About 0.5% of equity per trade; position size = risk % / stop %.
 - Stop at most 0.5× ADR and under 3%; rarely wider than 2.5%.
