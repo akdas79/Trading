@@ -226,8 +226,32 @@ actionable = signal != 0 and signal != 3 and riskOK and not earnGuard and (signa
 // Regime checks (2 of Luk's 4 signals are computable; own-trade feedback and list headcount are manual)
 smallCapWarn = qqqUp == 1 and iwmDown == 1   // IWM cracked while QQQ still holds (tunable proxy)
 
+// Sector code for Pine Screener (strings can't be plotted): filter List = 2 and Sector code = N, the row count in the header is the count
+sectorCode = switch syminfo.sector
+    "Electronic Technology"     => 1
+    "Technology Services"       => 2
+    "Finance"                   => 3
+    "Health Technology"         => 4
+    "Health Services"           => 5
+    "Producer Manufacturing"    => 6
+    "Retail Trade"              => 7
+    "Consumer Durables"         => 8
+    "Consumer Non-Durables"     => 9
+    "Consumer Services"         => 10
+    "Communications"            => 11
+    "Energy Minerals"           => 12
+    "Non-Energy Minerals"       => 13
+    "Process Industries"        => 14
+    "Industrial Services"       => 15
+    "Commercial Services"       => 16
+    "Distribution Services"     => 17
+    "Transportation"            => 18
+    "Utilities"                 => 19
+    "Miscellaneous"             => 20
+    => 0
+
 fmt(x, d) => na(x) ? "—" : str.tostring(x, d)
-var table hud = table.new(position.top_right, 2, 11, bgcolor = color.new(color.black, 15), border_width = 1)
+var table hud = table.new(position.top_right, 2, 13, bgcolor = color.new(color.black, 15), border_width = 1)
 if showHud and barstate.islast
     cG = color.new(color.lime, 0)
     cR = color.new(color.red, 0)
@@ -255,6 +279,10 @@ if showHud and barstate.islast
     table.cell(hud, 1, 9, (wkUp ? "above 9, 9>21" : wkBelow9 ? "below 9E" : "mixed") + (wkInside == 1 ? " | inside wk" : "") + (stage4 ? " | S4" : stage2 ? " | S2" : ""), text_color = wkUp ? cG : wkBelow9 ? cR : cO)
     table.cell(hud, 0, 10, "IWM-QQQ day", text_color = color.gray)
     table.cell(hud, 1, 10, fmt(iwmVsQqq, "#.##") + "%", text_color = iwmVsQqq > 0 ? cG : cO)
+    table.cell(hud, 0, 11, "Sector", text_color = color.gray)
+    table.cell(hud, 1, 11, na(syminfo.sector) ? "—" : syminfo.sector, text_color = cW)
+    table.cell(hud, 0, 12, "Industry", text_color = color.gray)
+    table.cell(hud, 1, 12, na(syminfo.industry) ? "—" : syminfo.industry, text_color = cW)
 
 // ───────── Chart visuals ─────────
 bgcolor(upgraded ? color.new(color.green, 85) : na, title = "List upgrade")
@@ -272,6 +300,7 @@ plotshape(signal == -1, "Short",  shape.triangledown, location.abovebar, color.r
 // ───────── Screener columns ─────────
 dw = display.data_window
 plot(bucket,                 "List (2Lead 1Med 0Lag)",           display = dw)
+plot(sectorCode,             "Sector code (see list in script)", display = dw)
 plot(shelf,                  "Shelf (2:>500M 1:100-500M)",       display = dw)
 plot(upgraded ? 1 : 0,       "List upgrade today",               display = dw)
 plot(signal,                 "Signal (3Gap 2Coil 1PB -1Short)",  display = dw)
