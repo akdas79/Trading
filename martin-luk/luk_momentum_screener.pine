@@ -10,6 +10,8 @@
 //   requirement for shorts, QQQ>50EMA short gate, position size from 0.5% risk / stop %, parabolic-long flag.
 // v6 adds (Muninn overview video): gap-day AVWAP anchor, handshake pullback flag, surfing flag, Weinstein stage 2/4,
 //   gap-from-base flag, volume blow-off flag.
+// Plot budget: Pine allows 64 plots, so rarely needed columns (3M/6M perf, market cap, stage 2, etc.) are not plotted.
+//   The variables still exist; add a plot(..., display = display.data_window) line if you want one back.
 // v8 (Luk livestream, Nov 2026): weekly 150 EMA distance, stock-vs-QQQ and IWM-vs-QQQ day columns, 150 EMA added to
 //   short-bounce levels, handshake volume dry-up now optional (Luk ignores bounce volume).
 // v7 adds (Muninn theme study): per-stock theme cluster flag (4% over 21 EMA in 3 days), Bonde 15%-in-10-days flag.
@@ -281,43 +283,29 @@ plot(upgraded ? 1 : 0,       "List upgrade today",               display = dw)
 plot(signal,                 "Signal (3Gap 2Coil 1PB -1Short)",  display = dw)
 plot(actionable ? 1 : 0,     "Actionable (setup+risk+no earnings)", display = dw)
 plot(potent ? 1 : 0,         "Potent scan",                      display = dw)
-plot(gapper ? 1 : 0,         "Gapper scan",                      display = dw)
-plot(basePass ? 1 : 0,       "Base pass",                        display = dw)
 plot(adrPct,                 "ADR %",                            display = dw)
 plot(dolVolM,                "$Vol 20D (M)",                     display = dw)
 plot(p1m,                    "Perf 1M % (leader scan)",          display = dw)
-plot(p3m,                    "Perf 3M %",                        display = dw)
-plot(p6m,                    "Perf 6M %",                        display = dw)
 plot(rsScore,                "RS score",                         display = dw)
 plot(rsNewHigh ? 1 : 0,      "RS line new high",                 display = dw)
-plot(emaSpreadPct / adrPct,  "EMA spread / ADR",                 display = dw)
 plot(dayPct,                 "Day %",                            display = dw)
 plot(gapPct,                 "Gap %",                            display = dw)
 plot(rvol,                   "RVol (50D)",                       display = dw)
 plot(stopPct,                "Stop dist % (LoD/HoD)",            display = dw)
-plot(stopInAdr,              "Stop dist / ADR",                  display = dw)
 plot(extPct,                 "Ext % (9 EMA)",                    display = dw)
 plot(daysToEarn,             "Days to earnings",                 display = dw)
-plot(mcapB,                  "Market cap ($B)",                  display = dw)
 plot(confluence,             "Confluence (levels touched)",      display = dw)
 plot(wkUp ? 1 : 0,           "Weekly: above 9E and 9>21",        display = dw)
 plot(wkInside,               "Weekly inside bar",                display = dw)
-plot(shortGate ? 1 : 0,      "Short gate open",                  display = dw)
 plot(posPct,                 "Size % of acct @ risk",            display = dw)
 plot(paraLong ? 1 : 0,       "Parabolic long (stretched below 9E)", display = dw)
 plot(handshake ? 1 : 0,      "Handshake pullback (3-5d, dry-up)", display = dw)
-plot(pbDays,                 "Days since 10D high",              display = dw)
 plot(surf ? 1 : 0,           "Surfing rising 9/21/50",           display = dw)
 plot(gapBase ? 1 : 0,        "Gapper out of upper half of 60D range", display = dw)
-plot(stage2 ? 1 : 0,         "Weinstein stage 2",                display = dw)
 plot(stage4 ? 1 : 0,         "Weinstein stage 4",                display = dw)
 plot(blowOff ? 1 : 0,        "Volume blow-off (exit signal)",    display = dw)
 plot(cluster ? 1 : 0,        "Theme cluster flag (count per sector)", display = dw)
-plot(up10 ? 1 : 0,           "Up 15%+ in 10 days (Bonde)",       display = dw)
-plot(ext21,                  "Ext % over 21 EMA",                display = dw)
-plot(ext21Jump,              "Ext over 21 EMA, change in lookback", display = dw)
 plot(rsVsQqq,                "Day % minus QQQ day %",            display = dw)
-plot(iwmVsQqq,               "IWM day % minus QQQ day %",        display = dw)
 plot(distWk150,              "% from weekly 150 EMA",            display = dw)
 
 // ───────── Alerts ─────────
