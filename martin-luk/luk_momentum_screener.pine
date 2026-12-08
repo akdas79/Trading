@@ -94,6 +94,9 @@ mcapB = na(syminfo.shares_outstanding_total) ? na : syminfo.shares_outstanding_t
 // 2 = Leading, 1 = Mediocre, 0 = Lagging
 bucket   = close > ema50 and ema50 > ema150 ? 2 : close < ema50 and ema50 < ema150 ? 0 : 1
 upgraded = bucket > bucket[1]
+// Luk's slide (E_LEADING / E_MEDIOCRE / E_LAGGING): Mediocre is literally "between the 50 and 150 EMA".
+// "List" above keeps everything that is not Leading/Lagging as 1; "strictMed" is the slide's exact definition.
+strictMed = close < math.max(ema50, ema150) and close > math.min(ema50, ema150) ? 1 : 0
 shelf    = dolVolM >= shelfTop ? 2 : dolVolM >= minDolVol ? 1 : 0   // 2 = >$500M, 1 = $100-500M, 0 = below floor
 
 // ───────── Anchored VWAP from last swing high / low ─────────
@@ -301,6 +304,8 @@ plotshape(signal == -1, "Short",  shape.triangledown, location.abovebar, color.r
 dw = display.data_window
 plot(bucket,                 "List (2Lead 1Med 0Lag)",           display = dw)
 plot(sectorCode,             "Sector code (see list in script)", display = dw)
+plot(strictMed,              "E_Mediocre strict (price between 50 and 150 EMA)", display = dw)
+plot(bucket * 10 + shelf,    "List+Shelf code (22 LeadTop 21 LeadT2 12 MedTop 11 MedT2 02 LagTop 01 LagT2)", display = dw)
 plot(shelf,                  "Shelf (2:>500M 1:100-500M)",       display = dw)
 plot(upgraded ? 1 : 0,       "List upgrade today",               display = dw)
 plot(signal,                 "Signal (3Gap 2Coil 1PB -1Short)",  display = dw)
