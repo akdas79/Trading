@@ -162,27 +162,21 @@ up10     = liquid and (ta.highest(close, 10) / close[10] - 1) * 100 >= upPct10  
 
 // ───────── Weekly structure & regime gates ─────────
 // Luk checks the weekly before shorting (RKLB, SNDK lessons) and for base quality (inside week, pin bar).
-wk9      = request.security(syminfo.tickerid, "W", ta.ema(close, 9),  lookahead = barmerge.lookahead_off)
-wk21     = request.security(syminfo.tickerid, "W", ta.ema(close, 21), lookahead = barmerge.lookahead_off)
-wkInside = request.security(syminfo.tickerid, "W", high < high[1] and low > low[1] ? 1 : 0, lookahead = barmerge.lookahead_off)
+// Pine Screener allows at most 5 request.*() calls, so these are bundled: weekly (1), QQQ (1), IWM (1), anchor (1), SPY (1).
+[wk9, wk21, wkInside, wk30, wk30p, wk150] = request.security(syminfo.tickerid, "W", [ta.ema(close, 9), ta.ema(close, 21), high < high[1] and low > low[1] ? 1 : 0, ta.sma(close, 30), ta.sma(close, 30)[1], ta.ema(close, 150)], lookahead = barmerge.lookahead_off)
+[qqqUp, qqqDay] = request.security("NASDAQ:QQQ", "D", [close > ta.ema(close, 50) ? 1 : 0, (close / close[1] - 1) * 100], lookahead = barmerge.lookahead_off)
+[iwmDown, iwmDay] = request.security("AMEX:IWM", "D", [close < ta.ema(close, 50) ? 1 : 0, (close / close[1] - 1) * 100], lookahead = barmerge.lookahead_off)
+anchorUp = request.security(anchorSym, "D", close > ta.ema(close, 9) ? 1 : 0, lookahead = barmerge.lookahead_off)
 wkUp     = close > wk9 and wk9 > wk21
 wkBelow9 = close < wk9
 // Weinstein stages (his long playbook flipped for stage 4 shorts): price vs a rising/falling 30-week average
-wk30     = request.security(syminfo.tickerid, "W", ta.sma(close, 30), lookahead = barmerge.lookahead_off)
-wk30p    = request.security(syminfo.tickerid, "W", ta.sma(close, 30)[1], lookahead = barmerge.lookahead_off)
 stage2   = close > wk30 and wk30 > wk30p
 stage4   = close < wk30 and wk30 < wk30p
 // Weekly 150 EMA is a key level for beaten-down leaders; IWM/QQQ day moves are his breadth proxy
-wk150     = request.security(syminfo.tickerid, "W", ta.ema(close, 150), lookahead = barmerge.lookahead_off)
 distWk150 = (close / wk150 - 1) * 100
-qqqDay    = request.security("NASDAQ:QQQ", "D", (close / close[1] - 1) * 100, lookahead = barmerge.lookahead_off)
-iwmDay    = request.security("AMEX:IWM", "D", (close / close[1] - 1) * 100, lookahead = barmerge.lookahead_off)
 rsVsQqq   = dayPct - qqqDay      // stock vs QQQ today (Luk: Tesla opening near highs while QQQ sat at lows = relative strength)
 iwmVsQqq  = iwmDay - qqqDay      // "stronger Russell = improving breadth"
 
-anchorUp = request.security(anchorSym, "D", close > ta.ema(close, 9) ? 1 : 0, lookahead = barmerge.lookahead_off)
-qqqUp    = request.security("NASDAQ:QQQ", "D", close > ta.ema(close, 50) ? 1 : 0, lookahead = barmerge.lookahead_off)
-iwmDown  = request.security("AMEX:IWM", "D", close < ta.ema(close, 50) ? 1 : 0, lookahead = barmerge.lookahead_off)
 shortGate = not gateShorts or qqqUp == 0
 
 // ───────── Setups ─────────
