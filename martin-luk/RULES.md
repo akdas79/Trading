@@ -42,6 +42,15 @@ Sources: two transcripts pasted in chat (James Muninn's "How Martin Luk Scans Fo
 - Exits: trim 10–15% at 3–5R and move the stop to breakeven; trail the core on daily closes under the 9/21 EMA; exit 100% into a volume blow-off (volume doubles or triples); cover shorts in 2–3 days.
 - Portfolio margin 200–350% gross is account-level and not in the screener.
 
+## Fourth source: Muninn theme study (624 Luk stream trades, 2026)
+- Over 550R came from 10 hot themes; trades outside them lost 51R. He prefers a messier chart in a hot sector over a clean chart in a cold one.
+- Fast theme detector: 3 liquid names in one group each jumping 4% above their 21 EMA over 3 days. It beat "3 names on the Leading list" (+170R vs -13R of his longs). 7 in 10 clusters still failed, so the first try is a cheap probe.
+- Don't short leaders early: 12 of 15 early memory shorts stopped out. Short fading themes (e.g. after the anchor leader breaks its 9 EMA), not leaders.
+- Wild, high-ADR, low-cap names: smaller size, wider stop.
+- Tiebreaks within a theme: highest 60-day relative strength and biggest ADR (he picked AAOI over the neater charts), then highest dollar volume. A mechanical checklist did not beat "pick the highest dollar volume".
+- Below roughly $500M/day he sees slippage and wider spreads; a small account can trade $50–100M/day names as an edge.
+- The cluster flag is one stock at a time. Counting 3+ per sector is a manual step.
+
 ## Risk
 - About 0.5% of equity per trade; position size = risk % / stop %.
 - Stop at most 0.5× ADR and under 3%; rarely wider than 2.5%.

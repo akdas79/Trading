@@ -10,6 +10,7 @@
 //   requirement for shorts, QQQ>50EMA short gate, position size from 0.5% risk / stop %, parabolic-long flag.
 // v6 adds (Muninn overview video): gap-day AVWAP anchor, handshake pullback flag, surfing flag, Weinstein stage 2/4,
 //   gap-from-base flag, volume blow-off flag.
+// v7 adds (Muninn theme study): per-stock theme cluster flag (4% over 21 EMA in 3 days), Bonde 15%-in-10-days flag.
 // Values marked (tunable) are my defaults, not numbers Luk gave. Use on the 1D timeframe.
 indicator("Luk-Style Momentum Screener", shorttitle = "LukMomo", overlay = true)
 
@@ -28,6 +29,9 @@ buyoutAdr = input.float(2.0,   "Exclude if ADR% below (buyout proxy)", group = g
 skipBio   = input.bool(true,   "Exclude biotech",                  group = grpP)
 gapMin    = input.float(4.0,   "Gapper: min gap %",                group = grpP)
 gapRvol   = input.float(2.0,   "Gapper: min relative volume",      group = grpP)  // tunable stand-in for pre-market volume
+clusterPct = input.float(4.0,  "Theme cluster: extension over 21 EMA rose by >= x pts", group = grpP)  // 4% over 3 days (Muninn theme study)
+clusterBars = input.int(3,     "Theme cluster: lookback (bars)",   group = grpP)
+upPct10   = input.float(15.0,  "Bonde study: up >= x% within 10 days", group = grpP)
 
 grpS = "Setups"
 convMult  = input.float(0.5,   "EMA convergence: spread <= x * ADR%", group = grpS) // tunable
@@ -63,6 +67,8 @@ dolVolM = ta.sma(close * volume, 20) / 1e6
 rvol    = volume / ta.sma(volume, 50)
 gapPct  = (open / close[1] - 1) * 100
 dayPct  = (close / close[1] - 1) * 100
+ext21     = (close / ema21 - 1) * 100            // % above the 21 EMA
+ext21Jump = ext21 - ext21[clusterBars]           // how much that gap widened over the lookback
 
 perf(n) => bar_index >= n ? (close / close[n] - 1) * 100 : na
 p1m  = perf(21)
@@ -142,6 +148,12 @@ basePass = liquid and volatile and leader
 isBio    = skipBio and str.contains(str.lower(syminfo.industry), "biotech")
 potent   = liquid and close > ema50 and dayPct >= potentPct and adrPct >= buyoutAdr and not isBio
 gapper   = liquid and gapPct >= gapMin and rvol >= gapRvol and close > open
+
+// Theme detection, per stock. The theme itself needs 3+ flagged names in one sector/industry, which Pine can't count.
+// Muninn's test: the fast "cluster" version (3 liquid names each jumping 4% above the 21 EMA in 3 days) beat the slow
+// "3 names on the Leading list" version (+170R vs -13R of Luk's longs). 7 in 10 clusters still failed: first try = cheap probe.
+cluster  = liquid and ext21Jump >= clusterPct and ext21 > 0
+up10     = liquid and (ta.highest(close, 10) / close[10] - 1) * 100 >= upPct10      // Pradeep Bonde's "15% in 10 days" study
 
 // ───────── Weekly structure & regime gates ─────────
 // Luk checks the weekly before shorting (RKLB, SNDK lessons) and for base quality (inside week, pin bar).
@@ -288,6 +300,10 @@ plot(gapBase ? 1 : 0,        "Gapper out of upper half of 60D range", display = 
 plot(stage2 ? 1 : 0,         "Weinstein stage 2",                display = dw)
 plot(stage4 ? 1 : 0,         "Weinstein stage 4",                display = dw)
 plot(blowOff ? 1 : 0,        "Volume blow-off (exit signal)",    display = dw)
+plot(cluster ? 1 : 0,        "Theme cluster flag (count per sector)", display = dw)
+plot(up10 ? 1 : 0,           "Up 15%+ in 10 days (Bonde)",       display = dw)
+plot(ext21,                  "Ext % over 21 EMA",                display = dw)
+plot(ext21Jump,              "Ext over 21 EMA, change in lookback", display = dw)
 
 // ───────── Alerts ─────────
 alertcondition(signal == 3, "Luk gapper",       "{{ticker}} liquid gapper: add to tracking, wait for the 9 EMA")
@@ -297,5 +313,6 @@ alertcondition(signal == 1 and confluence >= 3, "Luk stacked pullback", "{{ticke
 alertcondition(paraLong, "Luk parabolic long", "{{ticker}} stretched far below the 9 EMA")
 alertcondition(handshake, "Luk handshake", "{{ticker}} orderly pullback into rising EMA + AVWAP, undercut and reclaim")
 alertcondition(blowOff, "Luk blow-off", "{{ticker}} volume blow-off, extended above the 9 EMA")
+alertcondition(cluster, "Luk theme cluster", "{{ticker}} jumped over its 21 EMA: check for 3+ names in the same group")
 alertcondition(signal == -1, "Luk short bounce", "{{ticker}} bounce into declining EMA in a Lagging name")
 alertcondition(upgraded and bucket == 2, "Luk upgrade to Leading", "{{ticker}} upgraded to Leading list")
