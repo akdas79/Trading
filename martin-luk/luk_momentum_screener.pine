@@ -232,7 +232,7 @@ actionable = signal != 0 and signal != 3 and riskOK and not earnGuard and (signa
 smallCapWarn = qqqUp == 1 and iwmDown == 1   // IWM cracked while QQQ still holds (tunable proxy)
 
 // Sector code for Pine Screener (strings can't be plotted): filter List = 2 and Sector code = N, the row count in the header is the count
-secTxt = str.lower(nz(syminfo.sector, ""))
+secTxt = na(syminfo.sector) ? "" : str.lower(syminfo.sector)
 sc(k) => str.contains(secTxt, k)
 // -1 = TradingView gave no sector text for this symbol; 0 = text present but not recognised
 sectorCode = secTxt == "" ? -1 :
