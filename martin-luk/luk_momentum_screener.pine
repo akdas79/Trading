@@ -232,27 +232,27 @@ actionable = signal != 0 and signal != 3 and riskOK and not earnGuard and (signa
 smallCapWarn = qqqUp == 1 and iwmDown == 1   // IWM cracked while QQQ still holds (tunable proxy)
 
 // Sector code for Pine Screener (strings can't be plotted): filter List = 2 and Sector code = N, the row count in the header is the count
-sectorCode = switch syminfo.sector
-    "Electronic Technology"     => 1
-    "Technology Services"       => 2
-    "Finance"                   => 3
-    "Health Technology"         => 4
-    "Health Services"           => 5
-    "Producer Manufacturing"    => 6
-    "Retail Trade"              => 7
-    "Consumer Durables"         => 8
-    "Consumer Non-Durables"     => 9
-    "Consumer Services"         => 10
-    "Communications"            => 11
-    "Energy Minerals"           => 12
-    "Non-Energy Minerals"       => 13
-    "Process Industries"        => 14
-    "Industrial Services"       => 15
-    "Commercial Services"       => 16
-    "Distribution Services"     => 17
-    "Transportation"            => 18
-    "Utilities"                 => 19
-    "Miscellaneous"             => 20
+sectorCode = switch str.lower(str.trim(syminfo.sector))
+    "electronic technology"     => 1
+    "technology services"       => 2
+    "finance"                   => 3
+    "health technology"         => 4
+    "health services"           => 5
+    "producer manufacturing"    => 6
+    "retail trade"              => 7
+    "consumer durables"         => 8
+    "consumer non-durables"     => 9
+    "consumer services"         => 10
+    "communications"            => 11
+    "energy minerals"           => 12
+    "non-energy minerals"       => 13
+    "process industries"        => 14
+    "industrial services"       => 15
+    "commercial services"       => 16
+    "distribution services"     => 17
+    "transportation"            => 18
+    "utilities"                 => 19
+    "miscellaneous"             => 20
     => 0
 
 fmt(x, d) => na(x) ? "—" : str.tostring(x, d)
