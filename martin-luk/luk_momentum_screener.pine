@@ -232,15 +232,28 @@ actionable = signal != 0 and signal != 3 and riskOK and not earnGuard and (signa
 smallCapWarn = qqqUp == 1 and iwmDown == 1   // IWM cracked while QQQ still holds (tunable proxy)
 
 // Sector code for Pine Screener (strings can't be plotted): filter List = 2 and Sector code = N, the row count in the header is the count
-secTxt = na(syminfo.sector) ? "" : str.lower(syminfo.sector)
-sc(k) => str.contains(secTxt, k)
-// -1 = TradingView gave no sector text for this symbol; 0 = text present but not recognised
-sectorCode = secTxt == "" ? -1 :
-     sc("electronic") ? 1 : sc("technology services") ? 2 : sc("finance") ? 3 : sc("health technology") ? 4 :
-     sc("health services") ? 5 : sc("producer") ? 6 : sc("retail") ? 7 : sc("non-durables") ? 9 : sc("durables") ? 8 :
-     sc("consumer services") ? 10 : sc("communications") ? 11 : sc("non-energy") ? 13 : sc("energy") ? 12 :
-     sc("process") ? 14 : sc("industrial services") ? 15 : sc("commercial") ? 16 : sc("distribution") ? 17 :
-     sc("transport") ? 18 : sc("utilities") ? 19 : sc("miscellaneous") ? 20 : 0
+sectorCode = switch syminfo.sector
+    "Electronic Technology"     => 1
+    "Technology Services"       => 2
+    "Finance"                   => 3
+    "Health Technology"         => 4
+    "Health Services"           => 5
+    "Producer Manufacturing"    => 6
+    "Retail Trade"              => 7
+    "Consumer Durables"         => 8
+    "Consumer Non-Durables"     => 9
+    "Consumer Services"         => 10
+    "Communications"            => 11
+    "Energy Minerals"           => 12
+    "Non-Energy Minerals"       => 13
+    "Process Industries"        => 14
+    "Industrial Services"       => 15
+    "Commercial Services"       => 16
+    "Distribution Services"     => 17
+    "Transportation"            => 18
+    "Utilities"                 => 19
+    "Miscellaneous"             => 20
+    => 0
 
 fmt(x, d) => na(x) ? "—" : str.tostring(x, d)
 var table hud = table.new(position.top_right, 2, 13, bgcolor = color.new(color.black, 15), border_width = 1)
